@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess Assistant — человеческие подсказки",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Локальный шахматный анализ позиций с помощью Stockfish.js.",
   "permissions": [
     "activeTab",
