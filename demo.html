@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Assistant — демо</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #16181d; color: #e8e8e8; min-height: 100vh; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #9aa3b2; font-size: 13px; margin-bottom: 20px; line-height: 1.6; }
+  .layout { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .board-box { position: relative; }
+  #board { position: relative; width: min(520px, 92vw); aspect-ratio: 1; border-radius: 8px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  .sq { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; font-size: min(44px, 9vw); cursor: pointer; line-height: 1; }
+  .sq.light { background: #f0d9b5; }
+  .sq.dark { background: #b58863; }
+  .sq.sel { box-shadow: inset 0 0 0 3px #f6f669; }
+  .sq.last { box-shadow: inset 0 0 0 3px rgba(246,246,105,0.7); }
+  .sq .coord { position: absolute; font-size: 10px; font-weight: 700; opacity: 0.7; pointer-events: none; }
+  .sq .coord.f { left: 2px; bottom: 1px; }
+  .sq .coord.r { right: 2px; top: 1px; }
+  .side { flex: 1; min-width: 280px; }
+  .card { background: #1f232b; border: 1px solid #2d333d; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #9aa3b2; }
+  .moves { font-size: 14px; line-height: 1.9; max-height: 220px; overflow-y: auto; }
+  .moves b { color: #fbd38d; }
+  .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid #4a5568; background: #2d3748; color: #fff; cursor: pointer; font-size: 13px; margin-right: 8px; }
+  .btn:hover { background: #3a4a63; }
+  .btn.primary { background: #276749; border-color: #38a169; font-weight: 700; }
+  .fen { width: 100%; background: #16181d; border: 1px solid #2d333d; color: #e8e8e8; border-radius: 8px; padding: 8px; font-size: 11px; font-family: monospace; }
+  .status-line { font-size: 13px; color: #9aa3b2; margin-top: 10px; }
+  .legend { font-size: 12px; color: #9aa3b2; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>♞ Chess Assistant — демо</h1>
+  <div class="sub">
+    Это тестовая доска (без chess.com): играйте кликами, а оверлей справа будет предлагать ходы.
+    Каждый ход — <b>с разной точностью</b>: движок выбирает ход вероятностно, иногда ошибается,
+    а <b>идеальных (100%) ходов за партию — максимум 2</b>. Так подсказки выглядят как игра человека, а не машины.
+  </div>
+  <div class="layout">
+    <div class="board-box">
+      <div id="board"></div>
+      <div class="status-line" id="status">Ход белых. Кликните по фигуре, затем по клетке.</div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h3>Партия</h3>
+        <div class="moves" id="moves"></div>
+        <div style="margin-top:10px">
+          <button class="btn primary" id="btn-new">↺ Новая партия</button>
+          <button class="btn" id="btn-undo">← Отменить ход</button>
+          <button class="btn" id="btn-flip">⇅ Перевернуть</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>FEN позиции</h3>
+        <input class="fen" id="fen" readonly>
+        <div class="legend" style="margin-top:8px">
+          Оверлей справа: «Анализ» — разовый расчёт, «Авто» — после каждого хода.
+          Слайдер «Сила игры» меняет характер ошибок: слабый = чаще зевает, сильный = почти всегда в топ-3.
+        </div>
+      </div>
+      <div class="card">
+        <h3>Как это работает</h3>
+        <div class="legend">
+          1. Движок считает оценки всех ходов (минимакс, глубина 2–3).<br>
+          2. Ход выбирается по softmax: лучший — чаще, но не всегда.<br>
+          3. С шансом игрок зевает (теряет 1–4 пешки).<br>
+          4. Счётчик «идеальных» ходов ограничен лимитом — после него лучший ход запрещён.<br>
+          5. Перед показом — пауза «думания» 1–4 секунды.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script src="overlay.js"></script>
+<script>
+(function () {
+  var CA = window.ChessAssistant, CO = window.ChessOverlay;
+  var pos = CA.parseFEN(CA.START_FEN);
+  var history = []; // {pos, san}
+  var selected = -1;
+  var flipped = false;
+  var lastMove = null;
+
+  var boardEl = document.getElementById('board');
+  var statusEl = document.getElementById('status');
+  var movesEl = document.getElementById('moves');
+  var fenEl = document.getElementById('fen');
+
+  var GLYPH = { w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' },
+                b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' } };
+
+  function render() {
+    boardEl.innerHTML = '';
+    for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
+      var dr = flipped ? 7 - r : r, dc = flipped ? 7 - c : c;
+      var idx = dr * 8 + dc;
+      var sq = document.createElement('div');
+      sq.className = 'sq ' + (((r + c) % 2 === 0) ? 'light' : 'dark');
+      sq.style.left = (c * 12.5) + '%'; sq.style.top = (r * 12.5) + '%';
+      sq.dataset.idx = idx;
+      if (idx === selected) sq.classList.add('sel');
+      if (lastMove && (idx === lastMove.from || idx === lastMove.to)) sq.classList.add('last');
+      var p = pos.board[idx];
+      if (p) sq.textContent = GLYPH[p[0]][p[1]];
+      if (c === 0) { var co = document.createElement('span'); co.className = 'coord r'; co.textContent = 8 - dr; sq.appendChild(co); }
+      if (r === 7) { var co2 = document.createElement('span'); co2.className = 'coord f'; co2.textContent = 'abcdefgh'[dc]; sq.appendChild(co2); }
+      sq.addEventListener('click', onSqClick);
+      boardEl.appendChild(sq);
+    }
+    fenEl.value = CA.toFEN(pos);
+    var turnName = pos.turn === 'w' ? 'белых' : 'чёрных';
+    var check = CA.inCheck(pos, pos.turn) ? ' · ШАХ!' : '';
+    statusEl.textContent = 'Ход ' + turnName + check;
+    // история
+    var html = '';
+    for (var i = 0; i < history.length; i += 2) {
+      html += '<div>' + (i / 2 + 1) + '. <b>' + history[i].san + '</b> ' + (history[i + 1] ? '<b>' + history[i + 1].san + '</b>' : '') + '</div>';
+    }
+    movesEl.innerHTML = html || '<span style="color:#9aa3b2">Ходов пока нет</span>';
+    movesEl.scrollTop = movesEl.scrollHeight;
+  }
+
+  function onSqClick(e) {
+    var idx = parseInt(e.currentTarget.dataset.idx, 10);
+    if (selected < 0) {
+      var p = pos.board[idx];
+      if (p && p[0] === pos.turn) selected = idx;
+      render();
+      return;
+    }
+    if (idx === selected) { selected = -1; render(); return; }
+    var moves = CA.legalMoves(pos).filter(function (m) { return m.from === selected && m.to === idx; });
+    if (!moves.length) {
+      var p2 = pos.board[idx];
+      selected = (p2 && p2[0] === pos.turn) ? idx : -1;
+      render();
+      return;
+    }
+    var mv = moves[0];
+    if (moves.length > 1) { // превращение — берём ферзя
+      mv = moves.filter(function (m) { return m.promo === 'Q'; })[0] || moves[0];
+    }
+    doMove(mv);
+    selected = -1;
+  }
+
+  function doMove(mv) {
+    var san = CA.toSAN(pos, mv);
+    history.push({ pos: pos, san: san });
+    pos = CA.makeMove(pos, mv);
+    lastMove = mv;
+    CO.clearHighlight(boardEl);
+    render();
+    overlay.notifyPosition(CA.toFEN(pos));
+    var legal = CA.legalMoves(pos);
+    if (!legal.length) {
+      statusEl.textContent = CA.inCheck(pos, pos.turn) ? 'Мат! Партия окончена.' : 'Пат. Ничья.';
+    }
+  }
+
+  document.getElementById('btn-new').addEventListener('click', function () {
+    pos = CA.parseFEN(CA.START_FEN); history = []; selected = -1; lastMove = null;
+    CO.clearHighlight(boardEl); overlay.resetGame(); render();
+  });
+  document.getElementById('btn-undo').addEventListener('click', function () {
+    var h = history.pop();
+    if (h) { pos = h.pos; lastMove = null; CO.clearHighlight(boardEl); render(); }
+  });
+  document.getElementById('btn-flip').addEventListener('click', function () {
+    flipped = !flipped; render();
+  });
+
+  // Оверлей
+  var overlay = CO.createOverlay({
+    getFen: function () { return CA.toFEN(pos); },
+    onAnalyze: function (fen, settings) {
+      var p = CA.parseFEN(fen);
+      return new Promise(function (resolve) {
+        var res = CA.humanPick(p, { skill: settings.skill, maxPerfect: settings.maxPerfect, state: settings.state });
+        setTimeout(function () {
+          if (res.move) CO.highlightMove(boardEl, res.move, flipped);
+          resolve(res);
+        }, res.thinkMs || 800);
+      });
+    },
+    onSettings: function (s) { /* flipped синхронизируем через кнопку оверлея */ }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

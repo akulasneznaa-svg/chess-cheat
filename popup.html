@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  body { width: 280px; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; padding: 14px; background: #1a202c; color: #e8e8e8; margin: 0; }
+  h1 { font-size: 14px; margin: 0 0 4px; }
+  p { font-size: 12px; color: #9aa3b2; line-height: 1.5; margin: 6px 0; }
+  button { width: 100%; padding: 8px; margin-top: 8px; border-radius: 8px; border: 1px solid #4a5568; background: #2d3748; color: #fff; cursor: pointer; font-size: 13px; }
+  button:hover { background: #3a4a63; }
+  button.primary { background: #276749; border-color: #38a169; font-weight: 700; }
+  kbd { background: #2d3748; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+  <h1>♞ Chess Assistant</h1>
+  <p>Откройте партию на <b>chess.com</b> — оверлей появится справа. Горячая клавиша: <kbd>Alt</kbd>+<kbd>H</kbd>.</p>
+  <p>Подсказки <b>не идеальные</b>: точность разная каждый ход, идеальных ходов за партию — не больше лимита (по умолчанию 2).</p>
+  <button class="primary" id="btn-analyze">▶ Анализ текущей позиции</button>
+  <button id="btn-toggle">Показать / скрыть оверлей</button>
+  <button id="btn-reset">Сбросить счётчик партии</button>
+  <p style="font-size:11px">Используйте для обучения и анализа. Не используйте в рейтинговых партиях — это нарушает правила chess.com.</p>
+<script src="popup.js"></script>
+</body>
+</html>

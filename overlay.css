@@ -1,0 +1,84 @@
+/* ============================================================
+   Оверлей ассистента: панель + подсветка ходов на доске chess.com
+   ============================================================ */
+#ca-overlay {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: 300px;
+  z-index: 2147483647;
+  font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: #e8e8e8;
+  user-select: none;
+}
+#ca-overlay * { box-sizing: border-box; }
+
+.ca-panel {
+  background: rgba(18, 20, 24, 0.92);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+.ca-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, #2b6cb0, #2c5282);
+  cursor: move;
+}
+.ca-head .ca-title { font-weight: 700; font-size: 13px; letter-spacing: 0.3px; flex: 1; }
+.ca-head button {
+  background: rgba(255,255,255,0.15); border: none; color: #fff;
+  width: 24px; height: 24px; border-radius: 6px; cursor: pointer; font-size: 13px;
+}
+.ca-head button:hover { background: rgba(255,255,255,0.3); }
+
+.ca-body { padding: 12px; font-size: 13px; }
+.ca-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ca-row:last-child { margin-bottom: 0; }
+.ca-label { color: #9aa3b2; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+.ca-move {
+  font-size: 26px; font-weight: 800; line-height: 1;
+  color: #fff;
+}
+.ca-move-sub { color: #9aa3b2; font-size: 12px; margin-top: 2px; }
+
+.ca-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700;
+}
+.ca-badge.good { background: #276749; color: #c6f6d5; }
+.ca-badge.ok   { background: #975a16; color: #fefcbf; }
+.ca-badge.bad  { background: #9b2c2c; color: #fed7d7; }
+
+.ca-evalbar { height: 8px; background: #2d3748; border-radius: 99px; overflow: hidden; flex: 1; }
+.ca-evalfill { height: 100%; background: linear-gradient(90deg, #48bb78, #68d391); transition: width 0.4s; }
+
+.ca-top { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ca-top button {
+  flex: 1; padding: 7px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15);
+  background: #2d3748; color: #e8e8e8; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.ca-top button:hover { background: #3a4a63; }
+.ca-top button.active { background: #2b6cb0; border-color: #4299e1; }
+.ca-top button.primary { background: #276749; border-color: #38a169; font-weight: 700; }
+
+.ca-slider { width: 100%; accent-color: #4299e1; }
+.ca-hint { color: #9aa3b2; font-size: 11px; line-height: 1.5; }
+.ca-thinking { color: #fbd38d; font-size: 12px; }
+.ca-perfect { color: #fbd38d; font-size: 11px; }
+
+.ca-collapsed .ca-body { display: none; }
+
+/* Подсветка клеток на доске chess.com */
+.ca-hl {
+  position: absolute; border-radius: 4px; pointer-events: none; z-index: 5;
+  background: rgba(255, 213, 79, 0.55);
+  box-shadow: inset 0 0 0 2px rgba(255, 183, 3, 0.9);
+}
+.ca-hl.from { background: rgba(66, 153, 225, 0.45); box-shadow: inset 0 0 0 2px rgba(66,153,225,0.9); }
+.ca-arrow { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+
+.ca-hidden { display: none !important; }
