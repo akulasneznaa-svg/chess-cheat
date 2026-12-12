@@ -7,7 +7,11 @@ const base = {armed:true, visible:true, player:'w', fen:C.START_FEN, expectedFen
   rect:{left:100,top:50,right:900,bottom:850,width:800,height:800},width:1000,height:900,flipped:false};
 assert.deepEqual(ChessAutoplay.prepare(base),{from:{x:550,y:700},to:{x:550,y:500}});
 assert.deepEqual(ChessAutoplay.prepare({...base,flipped:true}),{from:{x:450,y:200},to:{x:450,y:400}});
-for (const change of [{armed:false},{visible:false},{player:'auto'},{player:'b'}, {expectedFen:'other'}, {width:800}, {move:{...e4,promo:'Q'}}, {move:{from:e4.from,to:0}}]) {
+for (const change of [{armed:false},{visible:false},{player:'auto'},{player:'b'}, {expectedFen:'other'}, {width:500}, {move:{...e4,promo:'Q'}}, {move:{from:e4.from,to:0}}]) {
   assert.throws(() => ChessAutoplay.prepare({...base,...change}));
 }
+// A partially clipped board is valid when both relevant squares remain visible.
+assert.deepEqual(ChessAutoplay.prepare({...base,width:800}),{from:{x:550,y:700},to:{x:550,y:500}});
+// Coordinates adapt to a smaller board and changed origin.
+assert.deepEqual(ChessAutoplay.prepare({...base,rect:{left:20,top:30,right:420,bottom:430,width:400,height:400}}),{from:{x:245,y:355},to:{x:245,y:255}});
 console.log('Autoplay preflight tests passed');

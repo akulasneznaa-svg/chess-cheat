@@ -19,6 +19,8 @@
   var playerChoice = 'auto';
   var previousPosition = null;
   var autoplayEnabled = false;
+  var autoplayReady = false;
+  var autoplayGeneration = 0;
   var attemptedFen = null;
 
   // ---------- Поиск доски ----------
@@ -150,10 +152,12 @@
   }
 
   function disableAutoplay(message) {
-    autoplayEnabled = false;
+    var wasEnabled = autoplayEnabled;
+    autoplayEnabled = false; autoplayReady = false; autoplayGeneration++;
     var input = document.getElementById('ca-autoplay');
     if (input) input.checked = false;
-    if (message && overlay) overlay.setStatus(message);
+    if (wasEnabled) chrome.runtime.sendMessage({type:'CA_PLAY_STOP'}, function () { void chrome.runtime.lastError; });
+    if (message && wasEnabled && overlay) overlay.setStatus(message);
   }
 
   function verifyAutoplay(fen, move) {
@@ -174,7 +178,7 @@
   }
 
   function maybePlay(fen, result) {
-    if (!autoplayEnabled || !result || !result.move || attemptedFen === fen) return Promise.resolve(result);
+    if (!autoplayEnabled || !autoplayReady || !result || !result.move || attemptedFen === fen) return Promise.resolve(result);
     try { verifyAutoplay(fen, result.move); }
     catch (error) { disableAutoplay(); return Promise.reject(error); }
     attemptedFen = fen;
@@ -262,11 +266,23 @@
       if (playerChoice === 'auto' || !currentFen() || document.hidden) {
         this.checked = false; overlay.setStatus('Для автоигры выберите свой цвет вручную и проверьте очередь хода.'); return;
       }
-      autoplayEnabled = true; attemptedFen = null;
-      if (!overlay.settings.auto) overlay.root.querySelector('.ca-btn-auto').click();
-      var fen = currentFen();
-      if (fen && CA.parseFEN(fen).turn === playerChoice) overlay.analyze(fen);
-      else overlay.setStatus('Автоигра включена: ожидание вашего хода.');
+      autoplayEnabled = true; autoplayReady = false; attemptedFen = null;
+      var generation = ++autoplayGeneration;
+      overlay.setStatus('Подключение автоигры…');
+      chrome.runtime.sendMessage({type:'CA_PLAY_START'}, function (response) {
+        var error = chrome.runtime.lastError && chrome.runtime.lastError.message || response && response.error || (!response && 'Нет ответа от браузера.');
+        if (generation !== autoplayGeneration || !autoplayEnabled) return;
+        if (error) { disableAutoplay('Не удалось подключить автоигру: ' + error); return; }
+        autoplayReady = true;
+        var board = findBoard();
+        if (board) board.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+        if (!overlay.settings.auto) overlay.root.querySelector('.ca-btn-auto').click();
+        var fen = currentFen();
+        if (fen && CA.parseFEN(fen).turn === playerChoice) {
+          if (overlay.state.busy) overlay.state.pendingFen = fen;
+          else overlay.analyze(fen);
+        } else overlay.setStatus('Автоигра подключена: ожидание вашего хода.');
+      });
     });
     overlay.setStatus('Проверьте свою сторону и очередь хода. Авто определяет сторону по ориентации доски.');
   }
@@ -318,6 +334,7 @@
   // Сообщение от попапа
   chrome.runtime && chrome.runtime.onMessage && chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (!msg) return;
+    if (msg.type === 'CA_AUTOPLAY_DETACHED') { disableAutoplay('Подключение браузера закрыто: автоигра выключена.'); return; }
     if (msg.type === 'CA_AUTOPLAY_VERIFY') {
       try { sendResponse(verifyAutoplay(msg.fen, msg.move)); }
       catch (error) { disableAutoplay(); sendResponse({error:error.message}); }

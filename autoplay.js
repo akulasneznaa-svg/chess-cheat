@@ -11,15 +11,19 @@
     var legal = C.legalMoves(pos).some(function (m) { return m.from === move.from && m.to === move.to && !m.promo; });
     if (!legal) throw new Error('Ход больше не является допустимым.');
     var r = options.rect;
-    if (!r || r.width < 80 || r.height < 80 || Math.abs(r.width - r.height) > 4 || r.left < 0 || r.top < 0 || r.right > options.width || r.bottom > options.height) {
-      throw new Error('Доска не полностью видна: автоход остановлен.');
+    if (!r || r.width < 80 || r.height < 80 || Math.abs(r.width - r.height) > 4) {
+      throw new Error('Не удалось измерить доску: автоход остановлен.');
     }
     function cell(index) {
       var rank = Math.floor(index / 8), file = index % 8;
       if (options.flipped) { rank = 7 - rank; file = 7 - file; }
       return {x:r.left + (file + 0.5) * r.width / 8, y:r.top + (rank + 0.5) * r.height / 8};
     }
-    return {from:cell(move.from), to:cell(move.to)};
+    var points = {from:cell(move.from), to:cell(move.to)};
+    if ([points.from, points.to].some(function (p) { return p.x < 0 || p.y < 0 || p.x >= options.width || p.y >= options.height; })) {
+      throw new Error('Клетки вне экрана: прокрутите страницу или уменьшите масштаб.');
+    }
+    return points;
   }
   global.ChessAutoplay = {prepare:prepare};
 })(typeof window !== 'undefined' ? window : globalThis);
