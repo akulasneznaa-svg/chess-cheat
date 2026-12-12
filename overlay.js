@@ -29,6 +29,7 @@
       skill: 0.6,        // 0..1
       maxPerfect: 2,     // максимум идеальных ходов за партию
       auto: false,       // авто-анализ при изменении позиции
+      depth: 3,
       flipped: false     // доска перевёрнута (чёрные внизу)
     };
 
@@ -50,7 +51,8 @@
             '<button class="ca-btn-auto">Авто: выкл</button>' +
             '<button class="ca-btn-flip">⇅ Перевернуть</button>' +
           '</div>' +
-          '<div class="ca-row"><span class="ca-label">Сила игры</span><input type="range" class="ca-slider ca-skill" min="0" max="100" value="60"><span class="ca-skill-val">~1500</span></div>' +
+          '<div class="ca-row"><span class="ca-label">Сила</span><input type="range" class="ca-slider ca-skill" min="0" max="100" step="1" value="60"><span class="ca-skill-val">60%</span></div>' +
+          '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="2">2 (быстро)</option><option value="3" selected>3</option><option value="4">4 (медленно)</option></select></div>' +
           '<div class="ca-row"><span class="ca-label">Идеальных ходов</span><input type="range" class="ca-slider ca-maxperfect" min="0" max="5" value="2"><span class="ca-perfect">0 / 2</span></div>' +
           '<div class="ca-row ca-status"><span class="ca-hint">Готово</span></div>' +
           '<div class="ca-row"><span class="ca-hint">Подсказка — не идеальный ход движка: точность разная каждый раз, идеальных ходов за партию не больше лимита. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +
@@ -65,7 +67,7 @@
         perfectEl = $('.ca-perfect'), skillVal = $('.ca-skill-val');
 
     function skillToElo(s) { return Math.round(800 + s * 1400); }
-    function refreshSkill() { skillVal.textContent = '~' + skillToElo(settings.skill); }
+    function refreshSkill() { skillVal.textContent = Math.round(settings.skill * 100) + '%'; }
 
     // ---------- Drag ----------
     var head = root.querySelector('.ca-head');
@@ -108,6 +110,9 @@
       settings.skill = parseInt(this.value, 10) / 100;
       refreshSkill(); onSettings(settings);
     });
+    root.querySelector('.ca-depth').addEventListener('change', function () {
+      settings.depth = Number(this.value); onSettings(settings);
+    });
     root.querySelector('.ca-maxperfect').addEventListener('input', function () {
       settings.maxPerfect = parseInt(this.value, 10);
       perfectEl.textContent = state.perfectUsed + ' / ' + settings.maxPerfect;
@@ -146,17 +151,20 @@
       setStatus('Думаю…', true);
       moveEl.textContent = '…';
       var t0 = Date.now();
-      return Promise.resolve(onAnalyze(fen, {
+      return Promise.resolve().then(function () { return onAnalyze(fen, {
         skill: settings.skill,
+        depth: settings.depth,
         maxPerfect: settings.maxPerfect,
         state: state
-      })).then(function (res) {
+      }); }).then(function (res) {
         state.busy = false;
         if (res) showResult(res);
+        if (state.pendingFen) { var pending = state.pendingFen; state.pendingFen = null; analyze(pending); }
         return res;
       }).catch(function (err) {
         state.busy = false;
         setStatus('Ошибка: ' + err.message);
+        if (state.pendingFen) { var pending = state.pendingFen; state.pendingFen = null; analyze(pending); }
       });
     }
 
@@ -168,7 +176,10 @@
     function notifyPosition(fen) {
       if (fen === state.lastFen) return;
       state.lastFen = fen;
-      if (settings.auto) analyze(fen);
+      moveEl.textContent = '—'; subEl.textContent = 'Позиция изменилась'; accEl.textContent = '—';
+      if (settings.auto) {
+        if (state.busy) state.pendingFen = fen; else analyze(fen);
+      }
     }
 
     function resetGame() {

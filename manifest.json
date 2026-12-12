@@ -1,20 +1,38 @@
 {
   "manifest_version": 3,
   "name": "Chess Assistant — человеческие подсказки",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Оверлей-подсказчик для chess.com: анализирует позицию и предлагает ходы с разной точностью (не идеальные). Максимум N идеальных ходов за партию.",
-  "permissions": ["activeTab", "storage"],
-  "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.chess.com/*",
+    "https://chess.com/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "Chess Assistant"
   },
   "content_scripts": [
     {
-      "matches": ["https://www.chess.com/*", "https://chess.com/*"],
-      "js": ["engine.js", "overlay.js", "content.js"],
-      "css": ["overlay.css"],
+      "matches": [
+        "https://www.chess.com/*",
+        "https://chess.com/*"
+      ],
+      "js": [
+        "engine.js",
+        "overlay.js",
+        "content.js"
+      ],
+      "css": [
+        "overlay.css"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

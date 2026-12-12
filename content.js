@@ -15,7 +15,8 @@
   var boardEl = null;
   var lastFen = null;
   var moveCount = 0;
-  var selectedTurn = 'w';
+  var selectedTurn = null;
+  var playerChoice = 'auto';
   var previousPosition = null;
 
   // ---------- Поиск доски ----------
@@ -103,12 +104,20 @@
         return CA.toFEN(next);
       }
       // Пропущенные ходы или переход на другую доску: пользователь задаёт ход вручную.
-      previousPosition = null;
-      if (overlay) overlay.setStatus('Позиция изменилась: проверьте, чья очередь ходить.');
+      previousPosition = null; selectedTurn = null;
+      var turnSelect = document.getElementById('ca-turn');
+      if (turnSelect) turnSelect.value = '';
+      if (overlay) overlay.setStatus('Не удалось определить очередь хода. Выберите её вручную.');
     }
     if (!previousPosition) {
-      // Из расположения фигур нельзя достоверно восстановить права рокировки и en passant.
-      previousPosition = { board: grid, turn: selectedTurn, castling: '-', ep: -1, halfmove: 0, fullmove: 1 };
+      var start = CA.parseFEN(CA.START_FEN);
+      var isStart = start.board.join(',') === placement;
+      if (isStart && !selectedTurn) selectedTurn = 'w';
+      var initialSelect = document.getElementById('ca-turn');
+      if (initialSelect) initialSelect.value = selectedTurn || '';
+      if (!selectedTurn) return null;
+      // Права известны только для начальной позиции.
+      previousPosition = { board: grid, turn: selectedTurn, castling: isStart ? 'KQkq' : '-', ep: -1, halfmove: 0, fullmove: 1 };
     }
     return CA.toFEN(previousPosition);
   }
@@ -118,6 +127,15 @@
     return readPositionFromDOM();
   }
 
+  // Автоматическое определение по ориентации доски — лишь предположение:
+  // при просмотре чужой партии или перевороте нужно выбрать сторону вручную.
+  function playerColor() {
+    if (playerChoice !== 'auto') return playerChoice;
+    var board = findBoard();
+    if (!board) return null;
+    return /\b(?:flipped|orientation-black)\b/.test(board.getAttribute('class') || '') ? 'b' : 'w';
+  }
+
   // ---------- Подсветка ----------
   function drawHighlight(move) {
     var board = findBoard();
@@ -125,7 +143,8 @@
     // wc-chess-board может иметь тень/внутренний контейнер — ищем позиционируемый родитель
     var host = board;
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-    CO.highlightMove(host, move, overlay.settings.flipped);
+    var flipped = /\b(?:flipped|orientation-black)\b/.test(board.getAttribute('class') || '');
+    CO.highlightMove(host, move, flipped !== overlay.settings.flipped);
   }
 
   // ---------- Инициализация ----------
@@ -134,19 +153,25 @@
     overlay = CO.createOverlay({
       getFen: function () { return currentFen(); },
       onAnalyze: function (fen, settings) {
-        if (!fen) return Promise.reject(new Error('Не удалось прочитать позицию. Откройте партию на chess.com.'));
+        if (!fen) return Promise.reject(new Error('Не удалось определить позицию или очередь хода. Выберите, кто сейчас ходит.'));
         var pos = CA.parseFEN(fen);
-        // "Думаем" с человеческой задержкой
-        return new Promise(function (resolve) {
-          var res = CA.humanPick(pos, {
-            skill: settings.skill,
-            maxPerfect: settings.maxPerfect,
-            state: settings.state
-          });
-          setTimeout(function () {
-            if (res.move) drawHighlight(res.move);
+        var player = playerColor();
+        if (!player) return Promise.reject(new Error('Выберите свою сторону.'));
+        if (pos.turn !== player) return Promise.reject(new Error('Сейчас ход соперника. Подсказка доступна только в ваш ход.'));
+        // Расчёт в service worker, чтобы глубокий поиск не блокировал страницу.
+        return new Promise(function (resolve, reject) {
+          chrome.runtime.sendMessage({type: 'CA_SEARCH', fen: fen, skill: settings.skill,
+            depth: settings.depth, maxPerfect: settings.maxPerfect,
+            perfectUsed: settings.state.perfectUsed}, function (response) {
+            if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+            if (!response || response.error) return reject(new Error(response && response.error || 'Движок недоступен'));
+            // Не показывать и не учитывать результат для уже изменившейся позиции.
+            if (currentFen() !== fen || playerColor() !== player) return resolve(null);
+            var res = response.result;
+            if (res && res.perfectUsed != null) settings.state.perfectUsed = res.perfectUsed;
+            if (res && res.move) drawHighlight(res.move);
             resolve(res);
-          }, res.thinkMs || 800);
+          });
         });
       },
       onSettings: function () {}
@@ -155,14 +180,22 @@
     var body = document.querySelector('#ca-overlay .ca-body');
     var turnRow = document.createElement('div');
     turnRow.className = 'ca-row';
-    turnRow.innerHTML = '<label for="ca-turn" class="ca-label">Сейчас ходят</label> <select id="ca-turn"><option value="w">Белые</option><option value="b">Чёрные</option></select>';
+    turnRow.innerHTML = '<label for="ca-turn" class="ca-label">Сейчас ходят</label> <select id="ca-turn"><option value="">Неизвестно</option><option value="w">Белые</option><option value="b">Чёрные</option></select>';
     body.insertBefore(turnRow, body.firstChild);
     turnRow.querySelector('select').addEventListener('change', function () {
-      selectedTurn = this.value;
-      if (previousPosition) previousPosition.turn = selectedTurn;
+      selectedTurn = this.value || null;
+      if (previousPosition && selectedTurn) previousPosition.turn = selectedTurn;
+      else previousPosition = null;
       lastFen = null;
+      CO.clearHighlight(findBoard());
+      overlay.notifyPosition(currentFen());
     });
-    overlay.setStatus('Проверьте, чья очередь ходить, и нажмите «Анализ». Alt+H — показать/скрыть.');
+    var playerRow = document.createElement('div');
+    playerRow.className = 'ca-row';
+    playerRow.innerHTML = '<label for="ca-player" class="ca-label">Моя сторона</label> <select id="ca-player"><option value="auto">Авто (по доске)</option><option value="w">Белые</option><option value="b">Чёрные</option></select>';
+    body.insertBefore(playerRow, body.firstChild);
+    playerRow.querySelector('select').addEventListener('change', function () { playerChoice = this.value; CO.clearHighlight(findBoard()); });
+    overlay.setStatus('Проверьте свою сторону и очередь хода. Авто определяет сторону по ориентации доски.');
   }
 
   // Следим за доской
@@ -176,7 +209,7 @@
       clearTimeout(debounce);
       debounce = setTimeout(function () {
         var fen = currentFen();
-        if (fen && fen !== lastFen) {
+        if (fen !== lastFen) {
           // Новая позиция = соперник сходил (или вы). Сбрасываем подсветку.
           CO.clearHighlight(boardEl);
           lastFen = fen;
@@ -189,7 +222,7 @@
     // При навигации chess.com может заменить элемент доски целиком.
     var monitor = setInterval(function () {
       if (findBoard() !== board) {
-        clearInterval(monitor); obs.disconnect(); previousPosition = null; lastFen = null; watch();
+        clearInterval(monitor); obs.disconnect(); previousPosition = null; selectedTurn = null; lastFen = null; watch();
       }
     }, 1500);
   }

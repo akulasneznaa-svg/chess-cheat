@@ -333,12 +333,12 @@
   var MATE = 100000;
 
   function negamax(pos, depth, alpha, beta, ply) {
-    if (depth === 0) return evaluate(pos);
     var moves = orderMoves(pos, legalMoves(pos));
     if (moves.length === 0) {
       if (inCheck(pos, pos.turn)) return -MATE + ply;
       return 0; // пат
     }
+    if (depth === 0) return evaluate(pos);
     var best = -Infinity;
     for (var i = 0; i < moves.length; i++) {
       var score = -negamax(makeMove(pos, moves[i]), depth - 1, -beta, -alpha, ply + 1);
@@ -430,14 +430,14 @@
     var best = scored[0].score;
 
     // Температура softmax: слабый игрок "размазан" по ходам, сильный — почти всегда лучший
-    var temp = lerp(220, 35, skill);
+    var temp = lerp(220, 8, skill);
     // Шум оценки: человек не считает идеально
-    var noise = lerp(90, 15, skill);
+    var noise = lerp(90, 3, skill);
     scored.forEach(function (s) { s.noisy = s.score + gauss() * noise; });
     scored.sort(function (a, b2) { return b2.noisy - a.noisy; });
 
     // Вероятность грубого зевка (потеря > 150 cp)
-    var blunderP = lerp(0.22, 0.015, skill);
+    var blunderP = lerp(0.22, 0.005, skill);
     var pickIdx = 0;
     if (Math.random() < blunderP && scored.length > 3) {
       // выбираем из ходов с потерей 100..400 cp
@@ -464,12 +464,13 @@
     var isPerfect = chosen.score >= best - 5;
     if (isPerfect && state.perfectUsed >= maxPerfect && scored.length > 1) {
       // берём лучший НЕидеальный ход
-      for (var j = 1; j < scored.length; j++) {
-        if (scored[j].score < best - 5) { chosen = scored[j]; pickIdx = j; break; }
+      var alternatives = scored.filter(function (s) { return s.score < best - 5; });
+      if (alternatives.length) {
+        alternatives.sort(function (a, b) { return b.score - a.score; });
+        chosen = alternatives[0]; isPerfect = false;
       }
-      isPerfect = false;
     }
-    if (isPerfect) state.perfectUsed++;
+    if (isPerfect && state.perfectUsed < maxPerfect) state.perfectUsed++;
 
     var accuracy = moveAccuracy(chosen.score, best);
     // Даже "идеальный" ход показываем как 96-100, чтобы не палить движок

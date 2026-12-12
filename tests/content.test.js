@@ -23,6 +23,8 @@ function set(placements) {
   pieces = placements.map(([type, square]) => ({className: `piece ${type} square-${square}`, style: {}}));
 }
 set([['wk','51'],['bk','58'],['wp','52']]);
+assert.equal(context.window.readPositionForTest(), null);
+context.window.setTurnForTest('w');
 assert.equal(context.window.readPositionForTest().split(' ').slice(0, 2).join(' '), '4k3/8/8/8/8/8/4P3/4K3 w');
 set([['wk','51'],['bk','58'],['wp','54']]);
 assert.equal(context.window.readPositionForTest().split(' ').slice(0, 4).join(' '), '4k3/8/8/8/4P3/8/8/4K3 b - e3');
