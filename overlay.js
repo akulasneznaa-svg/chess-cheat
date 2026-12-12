@@ -45,7 +45,7 @@
         '<div class="ca-body">' +
           '<div class="ca-row"><div><div class="ca-move">—</div><div class="ca-move-sub">Нажмите «Анализ»</div></div>' +
           '<div style="flex:1"></div><span class="ca-badge ok ca-acc">—</span></div>' +
-          '<div class="ca-row"><span class="ca-label">Оценка</span><div class="ca-evalbar"><div class="ca-evalfill" style="width:50%"></div></div><span class="ca-eval">50%</span></div>' +
+          '<div class="ca-row"><span class="ca-label">Оценка (за вас)</span><div class="ca-evalbar"><div class="ca-evalfill" style="width:50%"></div></div><span class="ca-eval">50%</span></div>' +
           '<div class="ca-top">' +
             '<button class="ca-btn-analyze primary">▶ Анализ</button>' +
             '<button class="ca-btn-auto">Авто: выкл</button>' +
@@ -55,7 +55,7 @@
           '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="10">10 (быстро)</option><option value="14" selected>14</option><option value="20">20 (до 4 с)</option></select></div>' +
           '<div class="ca-row"><span class="ca-label">Идеальных ходов</span><input type="range" class="ca-slider ca-maxperfect" min="0" max="5" value="2"><span class="ca-perfect">0 / 2</span></div>' +
           '<div class="ca-row ca-status"><span class="ca-hint">Готово</span></div>' +
-          '<div class="ca-row"><span class="ca-hint">Подсказка — не идеальный ход движка: точность разная каждый раз, идеальных ходов за партию не больше лимита. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +
+          '<div class="ca-row"><span class="ca-hint">Оценки приблизительны. Лимит лучших ходов может помешать подсказке в сложной позиции. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +
         '</div>' +
       '</div>';
 
@@ -126,6 +126,11 @@
       statusEl.className = thinking ? 'ca-thinking' : 'ca-hint';
     }
 
+    function formatScore(score) {
+      if (score == null) return '—';
+      if (Math.abs(score) >= 99000) return (score > 0 ? '+' : '-') + 'мат';
+      return (score >= 0 ? '+' : '') + (score / 100).toFixed(2);
+    }
     function showResult(res) {
       if (!res || res.gameOver) {
         moveEl.textContent = res && res.inCheck ? 'Мат' : '—';
@@ -133,16 +138,20 @@
         accEl.textContent = '—';
         return;
       }
+      if (res.blocked) {
+        moveEl.textContent = '—'; subEl.textContent = 'Нет безопасной подсказки'; accEl.textContent = '—';
+        setStatus(res.reason); return;
+      }
       moveEl.textContent = res.san;
       subEl.textContent = CA.sqName(res.move.from) + ' → ' + CA.sqName(res.move.to) +
         (res.mate ? ' · мат!' : '');
-      accEl.textContent = 'оценка хода ' + res.accuracy + '%';
+      accEl.textContent = res.lossCp == null ? 'оценка ' + res.accuracy + '%' : 'потеря ~' + res.lossCp + ' cp';
       accEl.className = 'ca-badge ca-acc ' + accuracyClass(res.accuracy);
       evalFill.style.width = Math.round(res.eval) + '%';
-      evalEl.textContent = Math.round(res.eval) + '%';
+      evalEl.textContent = formatScore(res.score);
       perfectEl.textContent = res.perfectUsed + ' / ' + res.maxPerfect;
       setStatus('Расчёт ' + (res.thinkMs / 1000).toFixed(1) + ' с' + (res.depth ? ' · глубина ' + res.depth : '') + ' · топ-ходы: ' +
-        res.scored.map(function (s) { return s.san + ' (' + s.accuracy + '%)'; }).join(', '));
+        res.scored.map(function (s) { return s.san + ' (' + formatScore(s.score) + ')'; }).join(', '));
     }
 
     function analyze(fen) {
@@ -185,6 +194,9 @@
     function resetGame() {
       state.perfectUsed = 0;
       state.lastFen = null;
+      state.lastPerfect = false;
+      state.cachedFen = null;
+      state.cachedResult = null;
       perfectEl.textContent = '0 / ' + settings.maxPerfect;
       moveEl.textContent = '—';
       subEl.textContent = 'Новая партия';

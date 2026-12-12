@@ -17,24 +17,39 @@
     if (!candidates.length || !find(bestUci)) throw new Error('Stockfish не вернул корректный ход.');
     var best = candidates[0].score;
     var used = Math.max(0, Number(options.perfectUsed) || 0), max = clamp(Number(options.maxPerfect) || 0, 0, 5);
-    var pool = candidates.slice();
-    if (used >= max && pool.length > 1) {
-      var worse = pool.filter(function (x) { return x.score < best - 5; });
-      if (worse.length) pool = worse;
-    }
     var skill = clamp(Number(options.skill) || 0, 0, 1);
-    var temperature = 4 + 180 * Math.pow(1 - skill, 2);
-    var weights = pool.map(function (x) { return Math.exp(clamp((x.score - best) / temperature, -60, 0)); });
-    var total = weights.reduce(function (a,b) { return a+b; }, 0), roll = Math.random() * total;
-    var chosen = pool[pool.length - 1];
-    for (var i=0;i<pool.length;i++) { roll -= weights[i]; if (roll <= 0) { chosen = pool[i]; break; } }
+    // Avoid manufacturing blunders just to exhaust a "perfect move" budget.
+    // Scores and ranking are only Stockfish's estimates at the completed depth.
+    var maxLoss = 20 + Math.round(40 * (1 - skill));
+    var safe = candidates.filter(function (x) {
+      var loss = best - x.score;
+      return loss > 5 && loss <= maxLoss;
+    });
+    var canUseBest = used < max && !options.lastPerfect;
+    var chosen;
+    if (safe.length) {
+      // Reserve the rare best-move budget instead of spending it immediately.
+      if (canUseBest && Math.random() < 0.08) chosen = candidates[0];
+      else {
+        var temperature = 4 + 18 * (1 - skill);
+        var weights = safe.map(function (x) { return Math.exp(clamp((x.score - best) / temperature, -60, 0)); });
+        var total = weights.reduce(function (a,b) { return a+b; }, 0), roll = Math.random() * total;
+        chosen = safe[safe.length - 1];
+        for (var i=0;i<safe.length;i++) { roll -= weights[i]; if (roll <= 0) { chosen = safe[i]; break; } }
+      }
+    } else if (canUseBest) {
+      chosen = candidates[0];
+    } else {
+      return {blocked: true, reason: 'Нет безопасной альтернативы в пределах ' + maxLoss + ' сантипешек без нарушения лимита лучших ходов. Подсказка не показана.',
+        perfectUsed: used, maxPerfect: max};
+    }
     var perfect = chosen.score >= best - 5;
-    if (perfect && used < max) used++;
+    if (perfect) used++;
     var move = find(chosen.uci), next = C.makeMove(pos, move);
     var cp = chosen.score;
     return {
       move: move, san: C.toSAN(pos, move), score: cp, bestScore: best,
-      accuracy: accuracy(Math.max(0, best - cp)), isPerfect: perfect, perfectUsed: used,
+      accuracy: accuracy(Math.max(0, best - cp)), lossCp: Math.max(0, best - cp), isPerfect: perfect, perfectUsed: used,
       maxPerfect: max, eval: C.winPercent(cp), mate: !C.legalMoves(next).length && C.inCheck(next, next.turn),
       scored: candidates.map(function (x) { return {san:C.toSAN(pos, find(x.uci)), score:x.score, accuracy:accuracy(Math.max(0,best-x.score))}; }),
       thinkMs: elapsed, depth: depth

@@ -158,18 +158,27 @@
         var player = playerColor();
         if (!player) return Promise.reject(new Error('Выберите свою сторону.'));
         if (pos.turn !== player) return Promise.reject(new Error('Сейчас ход соперника. Подсказка доступна только в ваш ход.'));
-        // Расчёт в service worker, чтобы глубокий поиск не блокировал страницу.
+        if (settings.state.cachedFen === fen && settings.state.cachedResult) {
+          drawHighlight(settings.state.cachedResult.move);
+          return Promise.resolve(settings.state.cachedResult);
+        }
+        // Расчёт выполняется вне страницы.
         return new Promise(function (resolve, reject) {
           chrome.runtime.sendMessage({type: 'CA_SEARCH', fen: fen, skill: settings.skill,
             depth: settings.depth, maxPerfect: settings.maxPerfect,
-            perfectUsed: settings.state.perfectUsed}, function (response) {
+            perfectUsed: settings.state.perfectUsed, lastPerfect: !!settings.state.lastPerfect}, function (response) {
             if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
             if (!response || response.error) return reject(new Error(response && response.error || 'Движок недоступен'));
             // Не показывать и не учитывать результат для уже изменившейся позиции.
             if (currentFen() !== fen || playerColor() !== player) return resolve(null);
             var res = response.result;
-            if (res && res.perfectUsed != null) settings.state.perfectUsed = res.perfectUsed;
-            if (res && res.move) drawHighlight(res.move);
+            if (res && res.move) {
+              if (res.perfectUsed != null) settings.state.perfectUsed = res.perfectUsed;
+              settings.state.lastPerfect = res.isPerfect;
+              settings.state.cachedFen = fen;
+              settings.state.cachedResult = res;
+              drawHighlight(res.move);
+            }
             resolve(res);
           });
         });
