@@ -52,7 +52,7 @@
             '<button class="ca-btn-flip">⇅ Перевернуть</button>' +
           '</div>' +
           '<div class="ca-row"><span class="ca-label">Сила</span><input type="range" class="ca-slider ca-skill" min="0" max="100" step="1" value="60"><span class="ca-skill-val">60%</span></div>' +
-          '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="10">10 (быстро)</option><option value="14" selected>14</option><option value="20">20 (до 4 с)</option></select></div>' +
+          '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="10">10 (быстро)</option><option value="14" selected>14</option><option value="20">20 (до 8 с)</option></select></div>' +
           '<div class="ca-row"><span class="ca-label">Цель лучших ходов</span><input type="range" class="ca-slider ca-maxperfect" min="0" max="5" value="2"><span class="ca-perfect">0 / 2</span></div>' +
           '<div class="ca-row ca-status"><span class="ca-hint">Готово</span></div>' +
           '<div class="ca-row"><span class="ca-hint">Оценки приблизительны. Цель лучших ходов не является строгим лимитом: сильная игра важнее. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +

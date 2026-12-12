@@ -24,6 +24,10 @@ require('../stockfish-search.js');
   const cap = await StockfishSearch.analyze({...opts, perfectUsed:2});
   assert.ok(cap.move);
   assert.ok(cap.perfectUsed <= 3);
-  assert.ok(cap.isPerfect || cap.lossCp <= 10);
+  assert.ok(cap.isPerfect || cap.lossCp <= 8);
+  // Free queen: preserving material advantage beats diversification.
+  const tactic = await StockfishSearch.analyze({...opts, skill:0.65, perfectUsed:2,
+    fen:'6k1/8/8/3q4/4P3/8/8/6K1 w - - 0 1'});
+  assert.equal(tactic.san, 'exd5');
   console.log('Stockfish UCI integration tests passed (depth '+r.depth+')');
 })().catch(e => {console.error(e); process.exitCode=1;});

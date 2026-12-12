@@ -9,9 +9,9 @@ const opts = {skill:.65, maxPerfect:2, perfectUsed:0, lastPerfect:false};
 const originalRandom = Math.random;
 try {
   Math.random = () => .5;
-  let r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',15),3:line(3,'g1f3',-400)}, 'e2e4', opts, 10);
+  let r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',20),3:line(3,'g1f3',-400)}, 'e2e4', opts, 10);
   assert.equal(r.san, 'd4');
-  assert.equal(r.lossCp, 15);
+  assert.equal(r.lossCp, 10);
   assert.equal(r.perfectUsed, 0);
   // Only a disastrously bad alternative remains: strongest move overrides the target.
   r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',-400)}, 'e2e4', {...opts,perfectUsed:2}, 10);

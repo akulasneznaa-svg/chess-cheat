@@ -18,6 +18,8 @@
   var selectedTurn = null;
   var playerChoice = 'auto';
   var previousPosition = null;
+  var autoplayEnabled = false;
+  var attemptedFen = null;
 
   // ---------- Поиск доски ----------
   function findBoard() {
@@ -147,6 +149,50 @@
     CO.highlightMove(host, move, flipped !== overlay.settings.flipped);
   }
 
+  function disableAutoplay(message) {
+    autoplayEnabled = false;
+    var input = document.getElementById('ca-autoplay');
+    if (input) input.checked = false;
+    if (message && overlay) overlay.setStatus(message);
+  }
+
+  function verifyAutoplay(fen, move) {
+    var board = findBoard();
+    if (!board) throw new Error('Доска не найдена.');
+    var rect = board.getBoundingClientRect();
+    var points = window.ChessAutoplay.prepare({
+      armed: autoplayEnabled, visible: !document.hidden, player: playerChoice,
+      fen: currentFen(), expectedFen: fen, move: move, rect: rect,
+      flipped: /\b(?:flipped|orientation-black)\b/.test(board.getAttribute('class') || ''),
+      width: window.innerWidth, height: window.innerHeight
+    });
+    [points.from, points.to].forEach(function (point) {
+      var hit = document.elementFromPoint(point.x, point.y);
+      if (!hit || (hit !== board && !board.contains(hit))) throw new Error('Доска закрыта другим элементом.');
+    });
+    return points;
+  }
+
+  function maybePlay(fen, result) {
+    if (!autoplayEnabled || !result || !result.move || attemptedFen === fen) return Promise.resolve(result);
+    try { verifyAutoplay(fen, result.move); }
+    catch (error) { disableAutoplay(); return Promise.reject(error); }
+    attemptedFen = fen;
+    return new Promise(function (resolve, reject) {
+      chrome.runtime.sendMessage({type:'CA_PLAY_MOVE', fen:fen, move:result.move}, function (response) {
+        if (chrome.runtime.lastError || !response || response.error) {
+          var error = chrome.runtime.lastError && chrome.runtime.lastError.message || response && response.error || 'Автоход не выполнен.';
+          disableAutoplay(); return reject(new Error(error));
+        }
+        // Site may ignore automated input; stop rather than retrying blindly.
+        setTimeout(function () {
+          if (autoplayEnabled && currentFen() === fen) disableAutoplay('Ход не подтверждён доской. Автоигра выключена; сделайте ход вручную.');
+        }, 3000);
+        resolve(result);
+      });
+    });
+  }
+
   // ---------- Инициализация ----------
   function init() {
     if (overlay) return;
@@ -160,7 +206,7 @@
         if (pos.turn !== player) return Promise.reject(new Error('Сейчас ход соперника. Подсказка доступна только в ваш ход.'));
         if (settings.state.cachedFen === fen && settings.state.cachedResult) {
           drawHighlight(settings.state.cachedResult.move);
-          return Promise.resolve(settings.state.cachedResult);
+          return maybePlay(fen, settings.state.cachedResult);
         }
         // Расчёт выполняется вне страницы.
         return new Promise(function (resolve, reject) {
@@ -179,7 +225,7 @@
               settings.state.cachedResult = res;
               drawHighlight(res.move);
             }
-            resolve(res);
+            maybePlay(fen, res).then(resolve, reject);
           });
         });
       },
@@ -192,6 +238,7 @@
     turnRow.innerHTML = '<label for="ca-turn" class="ca-label">Сейчас ходят</label> <select id="ca-turn"><option value="">Неизвестно</option><option value="w">Белые</option><option value="b">Чёрные</option></select>';
     body.insertBefore(turnRow, body.firstChild);
     turnRow.querySelector('select').addEventListener('change', function () {
+      disableAutoplay('Очередь изменена: автоигра выключена.');
       selectedTurn = this.value || null;
       if (previousPosition && selectedTurn) previousPosition.turn = selectedTurn;
       else previousPosition = null;
@@ -203,7 +250,24 @@
     playerRow.className = 'ca-row';
     playerRow.innerHTML = '<label for="ca-player" class="ca-label">Моя сторона</label> <select id="ca-player"><option value="auto">Авто (по доске)</option><option value="w">Белые</option><option value="b">Чёрные</option></select>';
     body.insertBefore(playerRow, body.firstChild);
-    playerRow.querySelector('select').addEventListener('change', function () { playerChoice = this.value; CO.clearHighlight(findBoard()); });
+    playerRow.querySelector('select').addEventListener('change', function () {
+      disableAutoplay('Цвет изменён: автоигра выключена.');
+      playerChoice = this.value; CO.clearHighlight(findBoard());
+    });
+    var playRow = document.createElement('div'); playRow.className = 'ca-row';
+    playRow.innerHTML = '<label><input type="checkbox" id="ca-autoplay"> Автоигра (только своя сторона)</label>';
+    body.insertBefore(playRow, body.firstChild);
+    playRow.querySelector('input').addEventListener('change', function () {
+      if (!this.checked) { disableAutoplay('Автоигра выключена.'); return; }
+      if (playerChoice === 'auto' || !currentFen() || document.hidden) {
+        this.checked = false; overlay.setStatus('Для автоигры выберите свой цвет вручную и проверьте очередь хода.'); return;
+      }
+      autoplayEnabled = true; attemptedFen = null;
+      if (!overlay.settings.auto) overlay.root.querySelector('.ca-btn-auto').click();
+      var fen = currentFen();
+      if (fen && CA.parseFEN(fen).turn === playerChoice) overlay.analyze(fen);
+      else overlay.setStatus('Автоигра включена: ожидание вашего хода.');
+    });
     overlay.setStatus('Проверьте свою сторону и очередь хода. Авто определяет сторону по ориентации доски.');
   }
 
@@ -231,10 +295,12 @@
     // При навигации chess.com может заменить элемент доски целиком.
     var monitor = setInterval(function () {
       if (findBoard() !== board) {
-        clearInterval(monitor); obs.disconnect(); previousPosition = null; selectedTurn = null; lastFen = null; watch();
+        clearInterval(monitor); obs.disconnect(); disableAutoplay('Доска заменена: автоигра выключена.'); previousPosition = null; selectedTurn = null; lastFen = null; watch();
       }
     }, 1500);
   }
+
+  document.addEventListener('visibilitychange', function () { if (document.hidden) disableAutoplay('Вкладка скрыта: автоигра выключена.'); });
 
   // Горячая клавиша: Alt+H — показать/скрыть оверлей
   document.addEventListener('keydown', function (e) {
@@ -250,10 +316,15 @@
   } else { init(); watch(); }
 
   // Сообщение от попапа
-  chrome.runtime && chrome.runtime.onMessage && chrome.runtime.onMessage.addListener(function (msg) {
+  chrome.runtime && chrome.runtime.onMessage && chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (!msg) return;
+    if (msg.type === 'CA_AUTOPLAY_VERIFY') {
+      try { sendResponse(verifyAutoplay(msg.fen, msg.move)); }
+      catch (error) { disableAutoplay(); sendResponse({error:error.message}); }
+      return;
+    }
     if (msg.type === 'CA_TOGGLE' && overlay) overlay.toggle();
     if (msg.type === 'CA_ANALYZE' && overlay) overlay.analyze(currentFen());
-    if (msg.type === 'CA_RESET' && overlay) overlay.resetGame();
+    if (msg.type === 'CA_RESET' && overlay) { disableAutoplay('Автоигра выключена.'); overlay.resetGame(); }
   });
 })();

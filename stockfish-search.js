@@ -20,7 +20,7 @@
     var skill = clamp(Number(options.skill) || 0, 0, 1);
     // Avoid manufacturing blunders just to exhaust a "perfect move" budget.
     // Scores and ranking are only Stockfish's estimates at the completed depth.
-    var maxLoss = 10 + Math.round(20 * (1 - skill));
+    var maxLoss = 8 + Math.round(12 * (1 - skill));
     var safe = candidates.filter(function (x) {
       var loss = best - x.score;
       return loss > 5 && loss <= maxLoss;
@@ -66,12 +66,12 @@
         String(event.data).split(/\r?\n/).forEach(function (line) {
           if (done) return;
           if (line === 'uciok') {
-            worker.postMessage('setoption name MultiPV value 5');
+            worker.postMessage('setoption name MultiPV value 3');
             worker.postMessage('isready');
           } else if (line === 'readyok' && !ready) {
             ready = true;
             worker.postMessage('position fen ' + options.fen);
-            worker.postMessage('go depth ' + clamp(Number(options.depth) || 14, 8, 20) + ' movetime 4000');
+            worker.postMessage('go depth ' + clamp(Number(options.depth) || 14, 8, 20) + ' movetime 8000');
           } else if (/^info depth /.test(line)) {
             var d = line.match(/\bdepth (\d+)/), rank = line.match(/\bmultipv (\d+)/), score = line.match(/\bscore (cp|mate) (-?\d+)/), pv = line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
             if (d && score && pv && !/\b(?:lowerbound|upperbound)\b/.test(line)) {
@@ -82,7 +82,7 @@
             }
           } else if (line.indexOf('bestmove ') === 0) {
             try {
-              var expected = Math.min(5, C.legalMoves(C.parseFEN(options.fen)).length);
+              var expected = Math.min(3, C.legalMoves(C.parseFEN(options.fen)).length);
               var ordered = Object.keys(depths).map(Number).sort(function(a,b){ return b-a; });
               var complete = ordered.find(function(d){ return Object.keys(depths[d]).length >= expected && depths[d][1]; });
               var selected = depths[complete || ordered[0]] || {};
