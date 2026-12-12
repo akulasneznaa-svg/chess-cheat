@@ -15,10 +15,13 @@
   var boardEl = null;
   var lastFen = null;
   var moveCount = 0;
+  var selectedTurn = 'w';
+  var previousPosition = null;
 
   // ---------- Поиск доски ----------
   function findBoard() {
     return document.querySelector('wc-chess-board') ||
+           document.querySelector('chess-board') ||
            document.querySelector('.board') ||
            document.querySelector('[data-board-id]');
   }
@@ -45,7 +48,16 @@
       if (!m) return;
       var color = m[1], type = m[2].toUpperCase();
 
-      // Позиция: пробуем transform, затем left/top
+      // chess.com обычно указывает клетку классом square-XY: X — файл, Y — горизонталь.
+      var square = cls.match(/\bsquare-([1-8])([1-8])\b/);
+      if (square) {
+        var index = (8 - Number(square[2])) * 8 + Number(square[1]) - 1;
+        if (!grid[index]) found++;
+        grid[index] = color + type;
+        return;
+      }
+
+      // Запасной вариант для досок с координатами в стилях.
       var x = null, y = null;
       var tr = el.style.transform || '';
       var tm = tr.match(/translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/);
@@ -64,60 +76,46 @@
       // chess.com рисует доску с точки зрения белых по умолчанию (a8 сверху).
       // Если доска перевёрнута — оверлей попросит нажать «Перевернуть»,
       // но для чтения FEN мы исходим из стандартной ориентации.
+      var flipped = /\b(?:flipped|orientation-black)\b/.test(board.getAttribute('class') || '');
+      if (flipped) { file = 7 - file; rank = 7 - rank; }
       var idx = rank * 8 + file;
+      if (!grid[idx]) found++;
       grid[idx] = color + type;
-      found++;
     });
 
-    if (found < 4) return null; // слишком мало фигур — доска ещё не готова
+    // Позиция с одним королём каждой стороны может содержать всего две фигуры.
+    if (grid.filter(function (p) { return p === 'wK'; }).length !== 1 ||
+        grid.filter(function (p) { return p === 'bK'; }).length !== 1) return null;
 
-    // Определяем сторону хода: по числу сделанных полуходов.
-    // Эвристика: если белых больше/меньше — не надёжно, поэтому считаем
-    // по количеству фигур и чередованию: берём из DOM chess.com, если есть.
-    var turn = guessTurn(grid);
-
-    // Рокировка/en passant из DOM не читаются — для подсказок это допустимо:
-    // движок просто не предложит рокировку, если не уверен. Для точности
-    // можно ввести FEN вручную в демо/попапе.
-    var pos = { board: grid, turn: turn, castling: '-', ep: -1, halfmove: 0, fullmove: 1 };
-    return CA.toFEN(pos);
-  }
-
-  function guessTurn(grid) {
-    // chess.com хранит текущую партию; самый надёжный сигнал — класс доски
-    // или наличие индикатора хода. Пробуем несколько эвристик:
-    var board = findBoard();
-    if (board) {
-      var cls = (board.className || '') + ' ' + (board.getAttribute('class') || '');
-      if (/black|flipped|orientation-black/i.test(cls)) {
-        // доска перевёрнута — ход белых всё равно определяется по счёту полуходов,
-        // но без истории мы не знаем. Оставляем эвристику ниже.
+    var placement = grid.join(',');
+    if (previousPosition && previousPosition.board.join(',') !== placement) {
+      var moves = CA.legalMoves(previousPosition);
+      var next = null;
+      for (var i = 0; i < moves.length; i++) {
+        var candidate = CA.makeMove(previousPosition, moves[i]);
+        if (candidate.board.join(',') === placement) { next = candidate; break; }
       }
+      if (next) {
+        previousPosition = next;
+        selectedTurn = next.turn;
+        var select = document.getElementById('ca-turn');
+        if (select) select.value = selectedTurn;
+        return CA.toFEN(next);
+      }
+      // Пропущенные ходы или переход на другую доску: пользователь задаёт ход вручную.
+      previousPosition = null;
+      if (overlay) overlay.setStatus('Позиция изменилась: проверьте, чья очередь ходить.');
     }
-    // Эвристика по балансу материала: если белых фигур больше — скорее всего ход чёрных
-    // (белые уже сходили). Это несовершенно, поэтому в оверлее есть ручной ввод FEN.
-    var w = 0, b = 0;
-    grid.forEach(function (p) { if (p) (p[0] === 'w' ? w++ : b++); });
-    // В начальной позиции ход белых. После каждого хода разница меняется на ±1.
-    // Используем чётность: если w == b -> ход белых, иначе ход чёрных.
-    return w === b ? 'w' : 'b';
-  }
-
-  // Альтернатива: вытащить FEN из страницы, если chess.com его отдаёт
-  function tryReadFenFromPage() {
-    try {
-      var scripts = document.querySelectorAll('script');
-      for (var i = 0; i < scripts.length; i++) {
-        var t = scripts[i].textContent || '';
-        var m = t.match(/([rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+\/[rnbqkpRNBQKP1-8]+ [wb] [KQkq-]+ [a-h0-9-]+ \d+ \d+)/);
-        if (m) return m[1];
-      }
-    } catch (e) {}
-    return null;
+    if (!previousPosition) {
+      // Из расположения фигур нельзя достоверно восстановить права рокировки и en passant.
+      previousPosition = { board: grid, turn: selectedTurn, castling: '-', ep: -1, halfmove: 0, fullmove: 1 };
+    }
+    return CA.toFEN(previousPosition);
   }
 
   function currentFen() {
-    return tryReadFenFromPage() || readPositionFromDOM() || lastFen;
+    // Не используем статичные FEN из скриптов страницы и устаревшую позицию.
+    return readPositionFromDOM();
   }
 
   // ---------- Подсветка ----------
@@ -154,7 +152,17 @@
       onSettings: function () {}
     });
     window.__caOverlay = overlay;
-    overlay.setStatus('На chess.com: нажмите «Анализ» или включите «Авто». Alt+H — показать/скрыть.');
+    var body = document.querySelector('#ca-overlay .ca-body');
+    var turnRow = document.createElement('div');
+    turnRow.className = 'ca-row';
+    turnRow.innerHTML = '<label for="ca-turn" class="ca-label">Сейчас ходят</label> <select id="ca-turn"><option value="w">Белые</option><option value="b">Чёрные</option></select>';
+    body.insertBefore(turnRow, body.firstChild);
+    turnRow.querySelector('select').addEventListener('change', function () {
+      selectedTurn = this.value;
+      if (previousPosition) previousPosition.turn = selectedTurn;
+      lastFen = null;
+    });
+    overlay.setStatus('Проверьте, чья очередь ходить, и нажмите «Анализ». Alt+H — показать/скрыть.');
   }
 
   // Следим за доской
@@ -163,6 +171,7 @@
     var board = findBoard();
     if (!board) { setTimeout(watch, 1500); return; }
     boardEl = board;
+    currentFen();
     var obs = new MutationObserver(function () {
       clearTimeout(debounce);
       debounce = setTimeout(function () {
@@ -177,6 +186,12 @@
       }, 400);
     });
     obs.observe(board, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    // При навигации chess.com может заменить элемент доски целиком.
+    var monitor = setInterval(function () {
+      if (findBoard() !== board) {
+        clearInterval(monitor); obs.disconnect(); previousPosition = null; lastFen = null; watch();
+      }
+    }, 1500);
   }
 
   // Горячая клавиша: Alt+H — показать/скрыть оверлей
