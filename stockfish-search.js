@@ -20,7 +20,7 @@
     var skill = clamp(Number(options.skill) || 0, 0, 1);
     // Avoid manufacturing blunders just to exhaust a "perfect move" budget.
     // Scores and ranking are only Stockfish's estimates at the completed depth.
-    var maxLoss = 20 + Math.round(40 * (1 - skill));
+    var maxLoss = 10 + Math.round(20 * (1 - skill));
     var safe = candidates.filter(function (x) {
       var loss = best - x.score;
       return loss > 5 && loss <= maxLoss;
@@ -37,11 +37,9 @@
         chosen = safe[safe.length - 1];
         for (var i=0;i<safe.length;i++) { roll -= weights[i]; if (roll <= 0) { chosen = safe[i]; break; } }
       }
-    } else if (canUseBest) {
-      chosen = candidates[0];
     } else {
-      return {blocked: true, reason: 'Нет безопасной альтернативы в пределах ' + maxLoss + ' сантипешек без нарушения лимита лучших ходов. Подсказка не показана.',
-        perfectUsed: used, maxPerfect: max};
+      // A near-equal alternative was not found: strength takes priority over the target.
+      chosen = candidates[0];
     }
     var perfect = chosen.score >= best - 5;
     if (perfect) used++;
@@ -50,7 +48,8 @@
     return {
       move: move, san: C.toSAN(pos, move), score: cp, bestScore: best,
       accuracy: accuracy(Math.max(0, best - cp)), lossCp: Math.max(0, best - cp), isPerfect: perfect, perfectUsed: used,
-      maxPerfect: max, eval: C.winPercent(cp), mate: !C.legalMoves(next).length && C.inCheck(next, next.turn),
+      maxPerfect: max, targetExceeded: perfect && used > max, forcedBest: !safe.length,
+      eval: C.winPercent(cp), mate: !C.legalMoves(next).length && C.inCheck(next, next.turn),
       scored: candidates.map(function (x) { return {san:C.toSAN(pos, find(x.uci)), score:x.score, accuracy:accuracy(Math.max(0,best-x.score))}; }),
       thinkMs: elapsed, depth: depth
     };

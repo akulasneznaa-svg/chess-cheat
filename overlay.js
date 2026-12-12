@@ -27,7 +27,7 @@
 
     var settings = {
       skill: 0.6,        // 0..1
-      maxPerfect: 2,     // максимум идеальных ходов за партию
+      maxPerfect: 2,     // ориентир, а не жёсткий лимит
       auto: false,       // авто-анализ при изменении позиции
       depth: 14,
       flipped: false     // доска перевёрнута (чёрные внизу)
@@ -53,9 +53,9 @@
           '</div>' +
           '<div class="ca-row"><span class="ca-label">Сила</span><input type="range" class="ca-slider ca-skill" min="0" max="100" step="1" value="60"><span class="ca-skill-val">60%</span></div>' +
           '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="10">10 (быстро)</option><option value="14" selected>14</option><option value="20">20 (до 4 с)</option></select></div>' +
-          '<div class="ca-row"><span class="ca-label">Идеальных ходов</span><input type="range" class="ca-slider ca-maxperfect" min="0" max="5" value="2"><span class="ca-perfect">0 / 2</span></div>' +
+          '<div class="ca-row"><span class="ca-label">Цель лучших ходов</span><input type="range" class="ca-slider ca-maxperfect" min="0" max="5" value="2"><span class="ca-perfect">0 / 2</span></div>' +
           '<div class="ca-row ca-status"><span class="ca-hint">Готово</span></div>' +
-          '<div class="ca-row"><span class="ca-hint">Оценки приблизительны. Лимит лучших ходов может помешать подсказке в сложной позиции. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +
+          '<div class="ca-row"><span class="ca-hint">Оценки приблизительны. Цель лучших ходов не является строгим лимитом: сильная игра важнее. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +
         '</div>' +
       '</div>';
 
@@ -150,7 +150,7 @@
       evalFill.style.width = Math.round(res.eval) + '%';
       evalEl.textContent = formatScore(res.score);
       perfectEl.textContent = res.perfectUsed + ' / ' + res.maxPerfect;
-      setStatus('Расчёт ' + (res.thinkMs / 1000).toFixed(1) + ' с' + (res.depth ? ' · глубина ' + res.depth : '') + ' · топ-ходы: ' +
+      setStatus((res.targetExceeded ? 'Цель лучших ходов превышена: близкой альтернативы нет. · ' : '') + 'Расчёт ' + (res.thinkMs / 1000).toFixed(1) + ' с' + (res.depth ? ' · глубина ' + res.depth : '') + ' · топ-ходы: ' +
         res.scored.map(function (s) { return s.san + ' (' + formatScore(s.score) + ')'; }).join(', '));
     }
 

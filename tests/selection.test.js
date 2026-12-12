@@ -13,16 +13,16 @@ try {
   assert.equal(r.san, 'd4');
   assert.equal(r.lossCp, 15);
   assert.equal(r.perfectUsed, 0);
-  // Only a disastrously bad alternative remains: do not recommend it.
+  // Only a disastrously bad alternative remains: strongest move overrides the target.
   r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',-400)}, 'e2e4', {...opts,perfectUsed:2}, 10);
-  assert.equal(r.blocked, true);
-  // Use a budgeted best move if no safe alternative exists, but never twice in a row.
+  assert.equal(r.san, 'e4'); assert.equal(r.perfectUsed, 3); assert.equal(r.targetExceeded, true);
+  // Use the best move if no close alternative exists, including consecutive turns.
   r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',-400)}, 'e2e4', opts, 10);
   assert.equal(r.isPerfect, true); assert.equal(r.perfectUsed, 1);
   r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',-400)}, 'e2e4', {...opts,perfectUsed:1,lastPerfect:true}, 10);
-  assert.equal(r.blocked, true);
-  // Mathematically tied alternatives cannot safely satisfy the strict limit.
+  assert.equal(r.san, 'e4'); assert.equal(r.perfectUsed, 2);
+  // Tied alternatives: return a move even when the target is exceeded.
   r = StockfishSearch.buildResult(fen, {1:line(1,'e2e4',30),2:line(2,'d2d4',30)}, 'e2e4', {...opts,perfectUsed:2}, 10);
-  assert.equal(r.blocked, true);
+  assert.equal(r.san, 'e4'); assert.equal(r.perfectUsed, 3); assert.equal(r.targetExceeded, true);
 } finally { Math.random = originalRandom; }
-console.log('Selection safety and budget tests passed');
+console.log('Selection strength and soft target tests passed');
