@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Chess Assistant — человеческие подсказки",
-  "version": "1.1.0",
-  "description": "Оверлей-подсказчик для chess.com: анализирует позицию и предлагает ходы с разной точностью (не идеальные). Максимум N идеальных ходов за партию.",
+  "version": "1.2.0",
+  "description": "Локальный шахматный анализ позиций с помощью Stockfish.js.",
   "permissions": [
     "activeTab",
-    "storage"
+    "storage",
+    "offscreen"
   ],
   "host_permissions": [
     "https://www.chess.com/*",
@@ -34,5 +35,9 @@
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "116",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }
 }

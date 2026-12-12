@@ -1,14 +1,18 @@
-/* Off-page search keeps the chess.com UI responsive. */
-importScripts('engine.js');
+/* Service workers cannot create workers; an offscreen extension document hosts Stockfish. */
+var creatingOffscreen = null;
+async function ensureOffscreen() {
+  var url = chrome.runtime.getURL('offscreen.html');
+  var contexts = await chrome.runtime.getContexts({contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url]});
+  if (contexts.length) return;
+  if (!creatingOffscreen) creatingOffscreen = chrome.offscreen.createDocument({
+    url: 'offscreen.html', reasons: ['WORKERS'], justification: 'Run the local chess analysis worker without blocking the page.'
+  }).finally(function () { creatingOffscreen = null; });
+  await creatingOffscreen;
+}
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
-  if (!msg || msg.type !== 'CA_SEARCH') return;
-  try {
-    var state = {perfectUsed: Math.max(0, Number(msg.perfectUsed) || 0)};
-    var result = ChessAssistant.humanPick(ChessAssistant.parseFEN(msg.fen), {
-      skill: Math.max(0, Math.min(1, Number(msg.skill) || 0)),
-      depth: Math.max(2, Math.min(4, Number(msg.depth) || 3)),
-      maxPerfect: Math.max(0, Math.min(5, Number(msg.maxPerfect) || 0)), state: state
-    });
-    sendResponse({result: result});
-  } catch (error) { sendResponse({error: error.message}); }
+  if (!msg || msg.type !== 'CA_SEARCH' || msg.target === 'offscreen') return;
+  ensureOffscreen().then(function () {
+    return chrome.runtime.sendMessage(Object.assign({}, msg, {target: 'offscreen'}));
+  }).then(sendResponse, function (error) { sendResponse({error: error.message}); });
+  return true;
 });

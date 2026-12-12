@@ -29,7 +29,7 @@
       skill: 0.6,        // 0..1
       maxPerfect: 2,     // максимум идеальных ходов за партию
       auto: false,       // авто-анализ при изменении позиции
-      depth: 3,
+      depth: 14,
       flipped: false     // доска перевёрнута (чёрные внизу)
     };
 
@@ -52,7 +52,7 @@
             '<button class="ca-btn-flip">⇅ Перевернуть</button>' +
           '</div>' +
           '<div class="ca-row"><span class="ca-label">Сила</span><input type="range" class="ca-slider ca-skill" min="0" max="100" step="1" value="60"><span class="ca-skill-val">60%</span></div>' +
-          '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="2">2 (быстро)</option><option value="3" selected>3</option><option value="4">4 (медленно)</option></select></div>' +
+          '<div class="ca-row"><label class="ca-label">Глубина поиска</label><select class="ca-depth"><option value="10">10 (быстро)</option><option value="14" selected>14</option><option value="20">20 (до 4 с)</option></select></div>' +
           '<div class="ca-row"><span class="ca-label">Идеальных ходов</span><input type="range" class="ca-slider ca-maxperfect" min="0" max="5" value="2"><span class="ca-perfect">0 / 2</span></div>' +
           '<div class="ca-row ca-status"><span class="ca-hint">Готово</span></div>' +
           '<div class="ca-row"><span class="ca-hint">Подсказка — не идеальный ход движка: точность разная каждый раз, идеальных ходов за партию не больше лимита. Используйте для обучения, а не в рейтинговых партиях.</span></div>' +
@@ -136,12 +136,12 @@
       moveEl.textContent = res.san;
       subEl.textContent = CA.sqName(res.move.from) + ' → ' + CA.sqName(res.move.to) +
         (res.mate ? ' · мат!' : '');
-      accEl.textContent = 'точность ' + res.accuracy + '%';
+      accEl.textContent = 'оценка хода ' + res.accuracy + '%';
       accEl.className = 'ca-badge ca-acc ' + accuracyClass(res.accuracy);
       evalFill.style.width = Math.round(res.eval) + '%';
       evalEl.textContent = Math.round(res.eval) + '%';
       perfectEl.textContent = res.perfectUsed + ' / ' + res.maxPerfect;
-      setStatus('Думал ' + (res.thinkMs / 1000).toFixed(1) + ' с · топ-ходы: ' +
+      setStatus('Расчёт ' + (res.thinkMs / 1000).toFixed(1) + ' с' + (res.depth ? ' · глубина ' + res.depth : '') + ' · топ-ходы: ' +
         res.scored.map(function (s) { return s.san + ' (' + s.accuracy + '%)'; }).join(', '));
     }
 
